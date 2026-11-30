@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opération Minuit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: thriller de SOC, tendu mais lisible, ton de briefing.
+   IDEA: la console d'un centre de sécurité la nuit d'une attaque.
+   PICTURE: la salle en cours (logs, image, terminal) est l'objet principal, chrono rouge en haut.
+   COLOUR/TYPE: nuit #0b1220, cyan #5ee6ff, alarme #ff4d5e ; Chakra Petch + Inter + JetBrains Mono.
+   LAYOUT: barre chrono + fragments, onglets des salles, salle à gauche, CyberKit à droite (empilé sous 900px). */
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121b2e;--panel2:#18233a;--line:#263553;--ink:#e6edf7;--mute:#93a3bd;--cy:#5ee6ff;--red:#ff4d5e;--ok:#4ef0a0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(30px,5vw,48px)}h2{font-size:28px}h3{font-size:19px}
+code,pre,.mono{font-family:"JetBrains Mono",monospace}
+pre{overflow-x:auto;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+button:hover{border-color:var(--cy)}
+button.pri{background:var(--cy);color:#04111c;border-color:var(--cy);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+input,select,textarea{min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0a1324;width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px)}
+header{position:sticky;top:0;z-index:5;background:rgba(11,18,32,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:10px 0}
+.brand{font-family:"Chakra Petch";font-weight:700;font-size:20px}
+.timer{font-family:"JetBrains Mono";font-weight:700;font-size:clamp(28px,4vw,38px);color:var(--red);letter-spacing:.02em;white-space:nowrap}
+.timer.calm{color:var(--cy)}
+.frags{display:flex;gap:6px;flex-wrap:wrap}
+.frag{font-family:"JetBrains Mono";min-width:46px;text-align:center;padding:6px 8px;border:1px dashed var(--line);border-radius:6px;color:var(--mute)}
+.frag.got{border-style:solid;border-color:var(--ok);color:var(--ok)}
+.meta{color:var(--mute);font-size:14px;margin-left:auto}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px}
+.tab{flex:none;font-size:14px;min-height:40px}
+.tab.on{border-color:var(--cy);color:var(--cy)}
+.tab.done{color:var(--ok)}
+.tab:disabled{opacity:.4;cursor:not-allowed}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;padding:20px 0 60px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2.5vw,26px)}
+.story{color:#c9d5e8;max-width:70ch}
+.q{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 200px;width:auto}
+.fb{min-height:24px;margin-top:8px;font-weight:600}
+.fb.bad{color:var(--red)}.fb.good{color:var(--ok)}
+.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+.hints{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.hint{margin-top:8px;padding:10px 12px;border-left:3px solid #f5c04e;background:#1d2232;font-size:15px}
+.screen{background:#060c18;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px;line-height:1.6;max-height:380px;overflow:auto}
+.postit{display:inline-block;background:#ffe77a;color:#3a3000;padding:14px 16px;transform:rotate(-2deg);font-family:"Chakra Petch";box-shadow:4px 6px 0 rgba(0,0,0,.35);max-width:300px;margin:6px 0 16px}
+.login{max-width:360px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:18px}
+.c-com{color:#7f8ea8}.c-tag{color:#ff8fa3}.c-at{color:#ffd479}
+.hl{background:rgba(94,230,255,.18)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.fig{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:8/5;max-width:640px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.chip{min-height:38px;padding:0 12px;font-size:14px}
+.chip.on{border-color:var(--cy);color:var(--cy)}
+.term{background:#050a14;border:1px solid var(--line);border-radius:10px;padding:14px;height:400px;overflow:auto;font-family:"JetBrains Mono";font-size:13.5px;white-space:pre}
+.term .p{color:var(--ok)}.term .e{color:var(--red)}.term .i{color:var(--cy)}
+.tline{display:flex;gap:8px;margin-top:8px;font-family:"JetBrains Mono"}
+.tline span{align-self:center;color:var(--ok);white-space:nowrap;font-size:14px}
+aside .card{position:sticky;top:150px}
+@media(max-width:900px){aside .card{position:static}}
+aside textarea{min-height:110px;font-family:"JetBrains Mono";font-size:14px;resize:vertical}
+aside label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.out{min-height:60px;white-space:pre-wrap;word-break:break-all;font-size:14px}
+.overlay{position:fixed;inset:0;z-index:10;background:rgba(4,8,16,.9);display:grid;place-items:center;padding:16px}
+.overlay .card{max-width:620px;width:100%}
+.big{font-family:"JetBrains Mono";font-size:clamp(34px,7vw,56px);font-weight:700}
+.brief{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center}
+@media(max-width:700px){.brief{grid-template-columns:minmax(0,1fr)}}
+.rules li{margin:4px 0}
+.small{font-size:14px;color:var(--mute)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<!-- Orbis Logistique / console SOC v2.3 -->
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <span class="brand">Opération Minuit</span>
+      <span class="timer" id="timer">30:00</span>
+      <div class="frags" id="frags" aria-label="Fragments de clé"></div>
+      <span class="meta" id="meta"></span>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <main>
+    <section id="room" class="card" aria-live="polite"></section>
+    <aside>
+      <div class="card">
+        <h3>CyberKit</h3>
+        <p class="small" style="margin:0">Ta boîte à outils d'analyste. Elle te servira dans plusieurs salles.</p>
+        <label for="kin">Entrée</label>
+        <textarea id="kin" spellcheck="false" placeholder="Colle un texte ici"></textarea>
+        <label for="kop">Opération</label>
+        <select id="kop">
+          <option value="b64d">Base64 → texte</option>
+          <option value="b64e">Texte → Base64</option>
+          <option value="hexd">Hex → texte</option>
+          <option value="hexe">Texte → hex</option>
+          <option value="rot">César / ROT-N</option>
+          <option value="vig">Vigenère (déchiffrer)</option>
+          <option value="rev">Inverser le texte</option>
+          <option value="url">URL décoder</option>
+        </select>
+        <div id="kparam" class="hidden"><label for="kkey" id="kkeyl">Clé</label><input id="kkey" spellcheck="false"></div>
+        <div class="row" style="margin-top:10px"><button class="pri" id="krun">Exécuter</button><button id="kcopy">Copier</button></div>
+        <label>Sortie</label>
+        <div class="screen out mono" id="kout"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="ov"></div>
+
+<script>
+{
+const KEY='opminuit-v1', DUR=1800, HINT_COST=120, BAD_KILL=180;
+const AN={
+ r1:['94fcee9a2e7af66636cea9ffacd1d403cb55c40f7398eef5986ce82173451d09','c33808'],
+ r2:['732346c9cff68397197558bd04062f3eafa30a876079b7b7ec81009e7aa0a62e','ded3f1'],
+ r3:['0b25fb08090c8a575090861719e0e2769ce0309e3cf876c930e67dcf6965f5f0','fa57aa'],
+ r4:['cad0152e4e3ec7e4c34146abe3b69d44f83145f1b871339d35ddf8842478face','06d1'],
+ r5:['e80714ba488650be019850a144cc42ea0d40b174b361cd32bfe59147a333adf1','e22e'],
+ kill:['51c94a510b50e68f490e35edd977845f9b008e3bb1a5c7f0d8eecf8b0b9794bf'],
+ fin:['3eab7813438bea2ce4cb675108289bfc2d4f3248980e95acd05f4a47e72832da']
+};
+const enc=new TextEncoder();
+const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+const norm=s=>s.trim().toLowerCase().replace(/\s+/g,'');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function check(id,ans){
+  if(hex(await sha(ans))!==AN[id][0])return null;
+  if(!AN[id][1])return true;
+  const k=await sha(ans+'|nocturne'),c=AN[id][1].match(/../g).map(h=>parseInt(h,16));
+  return String.fromCharCode(...c.map((b,i)=>b^k[i]));
+}
+
+let S=load();
+function fresh(){return{start:null,pen:0,hints:{},solved:{},frag:{},room:0,killed:false,won:null,lost:false,free:false,term:[]}}
+function load(){try{return Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return fresh()}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function left(){if(!S.start)return DUR;const end=S.won||Date.now();return DUR-(end-S.start)/1000-S.pen}
+const fmt=t=>{t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+
+/* ---------- Données des salles ---------- */
+const LOGS=`Nov 30 23:02:11 srv-backup sshd[1180]: Accepted publickey for marc from 10.0.0.12 port 50122 ssh2
+Nov 30 23:04:37 srv-backup sshd[1203]: Invalid user test from 198.51.100.23 port 40112
+Nov 30 23:04:39 srv-backup sshd[1203]: Failed password for invalid user test from 198.51.100.23 port 40112 ssh2
+Nov 30 23:04:44 srv-backup sshd[1207]: Failed password for root from 198.51.100.23 port 40130 ssh2
+Nov 30 23:04:49 srv-backup sshd[1209]: Failed password for root from 198.51.100.23 port 40144 ssh2
+Nov 30 23:05:02 srv-backup sshd[1214]: Invalid user oracle from 198.51.100.23 port 40170
+Nov 30 23:05:04 srv-backup sshd[1214]: Failed password for invalid user oracle from 198.51.100.23 port 40170 ssh2
+Nov 30 23:09:15 srv-backup sshd[1240]: Accepted password for julie from 10.0.0.21 port 51811 ssh2
+Nov 30 23:14:51 srv-backup sshd[1302]: Failed password for root from 203.0.113.66 port 33410 ssh2
+Nov 30 23:14:53 srv-backup sshd[1304]: Failed password for admin from 203.0.113.66 port 33418 ssh2
+Nov 30 23:14:58 srv-backup sshd[1306]: Failed password for svc_backup from 203.0.113.66 port 33421 ssh2
+Nov 30 23:15:01 srv-backup sshd[1308]: Failed password for svc_backup from 203.0.113.66 port 33429 ssh2
+Nov 30 23:15:03 srv-backup sshd[1310]: Failed password for svc_backup from 203.0.113.66 port 33433 ssh2
+Nov 30 23:15:06 srv-backup sshd[1312]: Failed password for svc_backup from 203.0.113.66 port 33440 ssh2
+Nov 30 23:15:09 srv-backup sshd[1314]: Failed password for svc_backup from 203.0.113.66 port 33447 ssh2
+Nov 30 23:15:12 srv-backup sshd[1316]: Failed password for svc_backup from 203.0.113.66 port 33452 ssh2
+Nov 30 23:15:15 srv-backup sshd[1318]: Accepted password for svc_backup from 203.0.113.66 port 33460 ssh2
+Nov 30 23:15:15 srv-backup sshd[1318]: pam_unix(sshd:session): session opened for user svc_backup by (uid=0)
+Nov 30 23:16:40 srv-backup sudo: svc_backup : TTY=pts/1 ; PWD=/home/svc_backup ; USER=root ; COMMAND=/usr/bin/crontab -l
+Nov 30 23:18:22 srv-backup sshd[1350]: Failed password for root from 198.51.100.23 port 40501 ssh2
+Nov 30 23:18:27 srv-backup sshd[1352]: Failed password for admin from 198.51.100.23 port 40512 ssh2
+Nov 30 23:21:03 srv-backup sshd[1371]: Accepted publickey for marc from 10.0.0.12 port 50300 ssh2
+Nov 30 23:24:48 srv-backup CRON[1402]: (svc_backup) CMD (/tmp/.X11-cache/sysupdated --quiet)
+Nov 30 23:25:30 srv-backup sshd[1420]: Failed password for julie from 10.0.0.21 port 52010 ssh2
+Nov 30 23:25:36 srv-backup sshd[1422]: Accepted password for julie from 10.0.0.21 port 52018 ssh2`.split('\n');
+
+const CIPHER='ME RBIRFSUEM BBLXOCAMAPD MT OOOWY HZSWZXPUEF. SF EBRNO U HPN UOLKFUT NY RPNVBIAF.';
+
+const DNS=[
+ ['23:40:02','10.0.0.21','A','www.google.com'],
+ ['23:40:05','10.0.0.37','TXT','02.32303236.k7x-cdn.net'],
+ ['23:40:09','10.0.0.12','A','orbis-logistique.fr'],
+ ['23:40:11','10.0.0.37','A','update.ubuntu.com'],
+ ['23:40:14','10.0.0.37','TXT','00.636c6965.k7x-cdn.net'],
+ ['23:40:20','10.0.0.21','AAAA','outlook.office365.com'],
+ ['23:40:22','10.0.0.12','A','github.com'],
+ ['23:40:27','10.0.0.37','TXT','03.2e7a6970.k7x-cdn.net'],
+ ['23:40:31','10.0.0.44','A','time.windows.com'],
+ ['23:40:33','10.0.0.21','A','fonts.gstatic.com'],
+ ['23:40:38','10.0.0.37','TXT','01.6e74735f.k7x-cdn.net'],
+ ['23:40:41','10.0.0.12','A','intranet.orbis.local'],
+ ['23:40:45','10.0.0.44','A','api.slack.com'],
+ ['23:40:50','10.0.0.37','TXT','99.454e44.k7x-cdn.net'],
+ ['23:40:52','10.0.0.21','A','cdn.jsdelivr.net']
+];
+
+const SRC=`<span class="c-tag">&lt;form</span> <span class="c-at">class</span>="login" <span class="c-at">action</span>="/auth"<span class="c-tag">&gt;</span>
+  <span class="c-tag">&lt;input</span> <span class="c-at">name</span>="user" <span class="c-at">value</span>="marc"<span class="c-tag">&gt;</span>
+  <span class="c-tag">&lt;input</span> <span class="c-at">type</span>="password" <span class="c-at">name</span>="pwd"<span class="c-tag">&gt;</span>
+  <span class="c-com">&lt;!-- TODO(marc) : retirer avant la mise en prod !!
+       mdp console = T3JiaXMjMjAyNg== --&gt;</span>
+  <span class="c-tag">&lt;button&gt;</span>Connexion<span class="c-tag">&lt;/button&gt;</span>
+<span class="c-tag">&lt;/form&gt;</span>`;
+
+const ROOMS=[
+ {id:'r1',name:'1 · Le poste de Marc',
+  story:`<p>23:30. Tu arrives au SOC d'<b>Orbis Logistique</b>. Le rançongiciel <b>NOCTURNE</b> s'est déclenché et chiffrera tout le SI dans 30 minutes. Pour l'arrêter, tu dois reconstituer la clé de déchiffrement en 5 fragments cachés tout au long de l'enquête.</p><p>Première étape : te connecter à la console de Marc, l'admin… qui est injoignable.</p>`,
+  body:()=>`<div class="postit">Marc, arrête de laisser tes mots de passe dans le code de tes pages !!<br>— le RSSI</div>
+   <div class="login"><h3>Console SOC — connexion</h3><p class="small">Utilisateur : marc</p><button id="src">Afficher le code source</button></div>
+   <pre class="screen hidden" id="srcv" style="margin-top:12px">${SRC}</pre>`,
+  q:'Mot de passe de la console',fields:['Mot de passe'],
+  hints:['Le commentaire HTML contient une chaîne qui se termine par « == ». C\'est un encodage typique.','C\'est du Base64 : colle la chaîne dans CyberKit avec « Base64 → texte ».']},
+ {id:'r2',name:'2 · Les journaux',
+  story:`<p>Tu es connecté. Le serveur de sauvegarde <code>srv-backup</code> semble être le point d'entrée. Voici son <code>/var/log/auth.log</code>. Trouve quel compte l'attaquant a compromis, et depuis quelle adresse IP.</p>`,
+  body:()=>`<div class="row" style="margin-bottom:10px"><input id="grep" placeholder="grep… (ex : Accepted)" spellcheck="false"></div><pre class="screen" id="logv"></pre>`,
+  q:'Compte compromis et IP de l\'attaquant',fields:['Compte (ex : marc)','Adresse IP'],
+  hints:['Filtre les connexions réussies avec le mot « Accepted ».','Une seule connexion réussie vient d\'une IP externe (hors 10.x.x.x), juste après une série d\'échecs : c\'est du brute force.']},
+ {id:'r3',name:'3 · Le message chiffré',
+  story:`<p>Dans le dossier personnel du compte compromis, tu trouves un fichier caché laissé par l'attaquant pour un complice.</p>`,
+  body:()=>`<pre class="screen">$ cat /home/svc_backup/.notes_c2.txt
+
+# méthode : Vigenère
+# clé     : le nom du service qu'on a piraté (sans « svc_ »)
+
+${CIPHER}</pre>`,
+  q:'Sous quel nom se cache le processus malveillant ?',fields:['Nom du processus'],
+  hints:['CyberKit propose le déchiffrement Vigenère. Il te manque juste la clé.','Le compte piraté est svc_backup, donc la clé est BACKUP.']},
+ {id:'r4',name:'4 · L\'image suspecte',
+  story:`<p>Le malware a déposé <code>/tmp/.X11-cache/orbis_logo.png</code>. C'est le logo de l'entreprise… mais il pèse 1,2 Mo au lieu de 40 Ko. Il cache sûrement quelque chose : sur quel port le malware contacte-t-il son serveur de commande (C2) ?</p><p class="small">Utilise l'analyseur de plans de bits : chaque bouton affiche un seul bit d'un canal de couleur.</p>`,
+  body:()=>`<div class="fig"><canvas id="cv" width="320" height="200"></canvas></div>
+   <div class="row" style="margin-top:12px" id="chs"></div><div class="row" style="margin-top:8px" id="bits"></div>`,
+  q:'Port du serveur C2',fields:['Port'],
+  hints:['La technique s\'appelle la stéganographie LSB : le message est caché dans les bits de poids faible (bit 0).','Choisis le canal Rouge, bit 0.']},
+ {id:'r5',name:'5 · Le trafic DNS',
+  story:`<p>Avant de chiffrer, NOCTURNE a volé des données. Le pare-feu bloque tout… sauf le DNS. Voici les requêtes capturées. Quel fichier a été exfiltré ?</p>`,
+  body:()=>`<div class="row" style="margin-bottom:10px"><input id="dgrep" placeholder="Filtrer (IP, domaine…)" spellcheck="false"></div>
+   <div class="scroll"><table><thead><tr><th>Heure</th><th>Source</th><th>Type</th><th>Requête</th></tr></thead><tbody id="dnsv"></tbody></table></div>`,
+  q:'Nom du fichier exfiltré',fields:['Nom du fichier'],
+  hints:['Un poste envoie des requêtes TXT vers un domaine bizarre. Les sous-domaines contiennent de l\'hexadécimal et sont numérotés.','Remets les morceaux dans l\'ordre 00 → 03, colle-les bout à bout et utilise CyberKit « Hex → texte ». Le 99 est le signal de fin.']},
+ {id:'r6',name:'6 · Le terminal',
+  story:`<p>Dernière ligne droite. Tu as un shell root sur <code>srv-backup</code>. Tue le <b>bon</b> processus malveillant (attention : tuer un service légitime te coûte 3 minutes), puis déchiffre le SI avec la clé reconstituée.</p><p class="small">Tape <code>help</code> pour la liste des commandes.</p>`,
+  body:()=>`<div class="term" id="term"></div><form class="tline" id="tform"><span>root@srv-backup:~#</span><input id="tin" autocomplete="off" spellcheck="false" aria-label="Commande"></form>`,
+  q:null,hints:['Deux processus portent le nom trouvé en salle 3. La commande netstat montre lequel parle au port trouvé en salle 4.','Tue le PID connecté au port 6173 avec kill, puis lance decrypt suivi des 5 fragments collés (ex. : decrypt ABC…).']}
+];
+
+/* ---------- Rendu ---------- */
+const $=id=>document.getElementById(id);
+function unlocked(i){return i===0||!!S.solved[ROOMS[i-1].id]}
+function header(){
+  const fr=['r1','r2','r3','r4','r5'];
+  $('frags').innerHTML=fr.map(k=>`<span class="frag ${S.frag[k]?'got':''}">${S.frag[k]?esc(S.frag[k]):'???'}</span>`).join('');
+  const nh=Object.values(S.hints).reduce((a,b)=>a+b,0);
+  $('meta').textContent=`Indices : ${nh} · Pénalités : ${Math.round(S.pen/60)} min`;
+  $('tabs').innerHTML=ROOMS.map((r,i)=>`<button class="tab ${i===S.room?'on':''} ${S.solved[r.id]?'done':''}" data-i="${i}" ${unlocked(i)?'':'disabled'}>${S.solved[r.id]?'✓ ':''}${esc(r.name)}</button>`).join('');
+}
+function render(){
+  header();
+  const r=ROOMS[S.room],used=S.hints[r.id]||0,done=!!S.solved[r.id];
+  let h=`<h2>${esc(r.name)}</h2><div class="story">${r.story}</div>${r.body()}`;
+  if(r.q){
+    h+=`<form class="q" id="qf"><h3>${esc(r.q)}</h3>`;
+    if(done)h+=`<p class="fb good">Résolu. Fragment obtenu : <code>${esc(S.frag[r.id])}</code></p>`;
+    else h+=`<div class="row">${r.fields.map((f,i)=>`<input id="a${i}" placeholder="${esc(f)}" aria-label="${esc(f)}" spellcheck="false" autocomplete="off">`).join('')}<button class="pri">Valider</button></div><p class="fb" id="fb"></p>`;
+    h+=`</form>`;
+  }
+  h+=`<div class="hints">${r.hints.map((t,i)=>i<used?'':(i===used&&!done?`<button id="hb">Indice ${i+1} (−2 min)</button>`:'')).join('')}</div>`;
+  h+=r.hints.slice(0,used).map((t,i)=>`<div class="hint"><b>Indice ${i+1} :</b> ${esc(t)}</div>`).join('');
+  if(done&&S.room<5)h+=`<div style="margin-top:16px"><button class="pri" id="next">Salle suivante →</button></div>`;
+  $('room').innerHTML=h;
+  wire(r);
+}
+function wire(r){
+  const hb=$('hb');if(hb)hb.onclick=()=>{S.hints[r.id]=(S.hints[r.id]||0)+1;S.pen+=HINT_COST;save();render()};
+  const nx=$('next');if(nx)nx.onclick=()=>{S.room++;save();render();scrollTo({top:0})};
+  const qf=$('qf');
+  if(qf&&!S.solved[r.id])qf.onsubmit=async e=>{
+    e.preventDefault();
+    const vals=r.fields.map((_,i)=>norm($('a'+i).value));
+    const res=await check(r.id,vals.join('|'));
+    const fb=$('fb');
+    if(!res){fb.className='fb bad';fb.textContent='Accès refusé. Réessaie.';qf.classList.remove('shake');void qf.offsetWidth;qf.classList.add('shake');return}
+    S.solved[r.id]=true;S.frag[r.id]=res;save();render();
+  };
+  if(r.id==='r1'){$('src').onclick=()=>$('srcv').classList.toggle('hidden')}
+  if(r.id==='r2'){const f=()=>{const g=$('grep').value.toLowerCase();$('logv').textContent=LOGS.filter(l=>l.toLowerCase().includes(g)).join('\n')||'(aucune ligne)'};$('grep').oninput=f;f()}
+  if(r.id==='r5'){const f=()=>{const g=$('dgrep').value.toLowerCase();$('dnsv').innerHTML=DNS.filter(d=>d.join(' ').toLowerCase().includes(g)).map(d=>`<tr>${d.map(c=>`<td class="mono">${esc(c)}</td>`).join('')}</tr>`).join('')};$('dgrep').oninput=f;f()}
+  if(r.id==='r4')stego();
+  if(r.id==='r6')terminal();
+}
+
+/* ---------- Stéganographie ---------- */
+let IMG=null;
+function buildImg(){
+  const W=320,H=200,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#123a6b');g.addColorStop(1,'#0b8fb0');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<6;i++){x.beginPath();x.arc(60+i*45,150-i*12,30+i*6,0,7);x.fill()}
+  x.strokeStyle='#fff';x.lineWidth=7;x.beginPath();x.arc(82,92,36,0,7);x.stroke();
+  x.fillStyle='#ffd24a';x.beginPath();x.arc(110,70,10,0,7);x.fill();
+  x.fillStyle='#fff';x.font='700 34px "Chakra Petch",sans-serif';x.fillText('ORBIS',134,92);
+  x.font='600 14px Inter,sans-serif';x.fillText('LOGISTIQUE',137,114);
+  const d=x.getImageData(0,0,W,H);
+  const m=document.createElement('canvas');m.width=W;m.height=H;const mx=m.getContext('2d');
+  mx.fillStyle='#fff';mx.font='700 38px "JetBrains Mono",monospace';
+  mx.fillText(String.fromCharCode(67,50,32,58,32,54,49,55,51),40,90);
+  mx.font='700 20px "JetBrains Mono",monospace';mx.fillText(String.fromCharCode(49,57,50,46,48,46,50,46,55,55),70,135);
+  const md=mx.getImageData(0,0,W,H).data;
+  let seed=1337;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<d.data.length;i+=4){
+    for(let ch=0;ch<3;ch++){d.data[i+ch]=Math.max(0,Math.min(255,d.data[i+ch]+Math.floor(rnd()*7)-3))}
+    d.data[i]=(d.data[i]&254)|(md[i+3]>128?1:0);
+  }
+  return d;
+}
+function stego(){
+  const cv=$('cv'),x=cv.getContext('2d');let ch=-1,bit=0;
+  const draw=()=>{
+    if(!IMG)IMG=buildImg();
+    if(ch<0){x.putImageData(IMG,0,0);return}
+    const o=x.createImageData(320,200);
+    for(let i=0;i<IMG.data.length;i+=4){const v=(IMG.data[i+ch]>>bit)&1?255:0;o.data[i]=o.data[i+1]=o.data[i+2]=v;o.data[i+3]=255}
+    x.putImageData(o,0,0);
+  };
+  const chs=[['Original',-1],['Rouge',0],['Vert',1],['Bleu',2]];
+  const ui=()=>{
+    $('chs').innerHTML=chs.map(([n,v])=>`<button class="chip ${ch===v?'on':''}" data-c="${v}">${n}</button>`).join('');
+    $('bits').innerHTML=ch<0?'':[7,6,5,4,3,2,1,0].map(b=>`<button class="chip ${bit===b?'on':''}" data-b="${b}">bit ${b}</button>`).join('');
+    draw();
+  };
+  $('chs').onclick=e=>{const b=e.target.closest('[data-c]');if(b){ch=+b.dataset.c;ui()}};
+  $('bits').onclick=e=>{const b=e.target.closest('[data-b]');if(b){bit=+b.dataset.b;ui()}};
+  (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{IMG=null;ui()});
+  ui();
+}
+
+/* ---------- Terminal ---------- */
+const PS=`  PID USER        CMD
+    1 root        /sbin/init
+  412 root        /usr/sbin/sshd -D
+  655 root        /usr/sbin/cron -f
+  812 root        /usr/sbin/sysupdate --daemon
+ 2718 orbis       /usr/lib/orbis/sysupdated --agent
+ 3141 svc_backup  /tmp/.X11-cache/sysupdated --quiet
+ 3150 www-data    nginx: worker process`;
+const NET=`Proto  Local              Distant              État         PID/Programme
+tcp    10.0.0.37:22       10.0.0.12:50300      ESTABLISHED  412/sshd
+tcp    10.0.0.37:41022    10.0.0.5:443         ESTABLISHED  2718/sysupdated
+tcp    10.0.0.37:52211    192.0.2.77:6173      ESTABLISHED  3141/sysupdated
+tcp    0.0.0.0:80         0.0.0.0:*            LISTEN       3150/nginx`;
+const FILES={'readme.txt':'Procédure de crise :\n1. Identifier le processus du rançongiciel (ps, netstat)\n2. Le tuer : kill <PID>\n3. Déchiffrer : decrypt <clé>  (clé = les 5 fragments collés)','ransom_note.txt':'Vos fichiers seront chiffrés à minuit.\nPayez 40 BTC.  — NOCTURNE'};
+function tprint(s,cls){S.term.push([s,cls||'']);if(S.term.length>200)S.term.shift();save();paint()}
+function paint(){const t=$('term');if(!t)return;t.innerHTML=S.term.map(([s,c])=>`<div class="${c}">${esc(s)}</div>`).join('');t.scrollTop=t.scrollHeight}
+function terminal(){
+  if(!S.term.length)tprint('NOCTURNE actif — chiffrement programmé à 00:00. Tape help.','e');else paint();
+  $('tform').onsubmit=async e=>{
+    e.preventDefault();const inp=$('tin'),line=inp.value.trim();inp.value='';if(!line)return;
+    tprint('root@srv-backup:~# '+line,'p');
+    const [cmd,...a]=line.split(/\s+/),arg=a.join(' ');
+    switch(cmd.toLowerCase()){
+      case 'help':tprint('Commandes : ls, cat <fichier>, ps, netstat, kill <PID>, decrypt <clé>, whoami, clear');break;
+      case 'whoami':tprint('root');break;
+      case 'ls':tprint(Object.keys(FILES).join('   '));break;
+      case 'cat':tprint(FILES[arg]||`cat: ${arg}: fichier introuvable`,FILES[arg]?'':'e');break;
+      case 'ps':tprint(S.killed?PS.replace(/\n 3141.*$/m,''):PS);break;
+      case 'netstat':tprint(S.killed?NET.replace(/\ntcp.*3141.*$/m,''):NET);break;
+      case 'clear':S.term=[];save();paint();break;
+      case 'kill':{
+        const pid=arg.replace(/^-9\s*/,'').trim();
+        if(!/^\d+$/.test(pid)){tprint('usage : kill <PID>','e');break}
+        if(S.killed&&pid==='3141'){tprint('kill: (3141) - processus inexistant','e');break}
+        if(await check('kill',pid)){S.killed=true;save();tprint('[OK] Processus 3141 terminé. Connexion au C2 192.0.2.77:6173 coupée.','i')}
+        else if(['1','412','655','812','2718','3150'].includes(pid)){S.pen+=BAD_KILL;save();header();tprint(`[ALERTE] PID ${pid} est un service légitime ! La prod est perturbée. Pénalité −3 min.`,'e')}
+        else tprint(`kill: (${pid}) - processus inexistant`,'e');
+        break}
+      case 'decrypt':{
+        if(!arg){tprint('usage : decrypt <clé>','e');break}
+        const ok=await check('fin',norm(arg));
+        if(!ok){tprint('[ÉCHEC] Clé invalide.','e');break}
+        if(!S.killed){tprint('[ÉCHEC] Le rançongiciel est toujours actif et rechiffre les fichiers. Tue-le d\'abord.','e');break}
+        tprint('[OK] Clé acceptée. Déchiffrement de 48 213 fichiers… terminé.','i');
+        S.solved.r6=true;S.won=Date.now();save();setTimeout(win,700);break}
+      default:tprint(`${cmd}: commande introuvable`,'e');
+    }
+  };
+  $('tin').focus({preventScroll:true});
+}
+
+/* ---------- Écrans ---------- */
+function overlay(h){$('ov').innerHTML=`<div class="card">${h}</div>`;$('ov').classList.remove('hidden')}
+function hide(){$('ov').classList.add('hidden')}
+function intro(){
+  overlay(`<div class="brief"><div><h1>Opération Minuit</h1><p class="story">Il est 23:30. Le rançongiciel <b>NOCTURNE</b> s'apprête à chiffrer tout le système d'information d'Orbis Logistique. Tu es l'analyste d'astreinte.</p></div>
+  <div><p class="big" style="color:var(--red);margin:0">30:00</p><p class="small">avant le chiffrement total</p></div></div>
+  <ul class="rules story"><li>6 salles qui s'enchaînent : code source, logs, crypto, stéganographie, DNS, terminal.</li><li>Chaque salle résolue te donne un fragment de la clé de déchiffrement.</li><li>Chaque indice coûte 2 minutes. Tuer le mauvais processus en coûte 3.</li><li>La boîte à outils <b>CyberKit</b> est à ta disposition.</li></ul>
+  <button class="pri" id="go">Commencer la mission</button>`);
+  $('go').onclick=()=>{S.start=Date.now();save();hide();render()};
+}
+function rank(t){const nh=Object.values(S.hints).reduce((a,b)=>a+b,0);
+  if(S.free)return 'Mode entraînement';if(t>900&&nh===0)return 'Analyste SOC niveau 3 — légendaire';if(t>600)return 'Analyste SOC niveau 2';if(t>300)return 'Analyste SOC niveau 1';return 'Sauvé de justesse'}
+function win(){
+  const t=left(),nh=Object.values(S.hints).reduce((a,b)=>a+b,0);
+  overlay(`<h2 style="color:var(--ok)">SI sauvé.</h2><p class="story">NOCTURNE est neutralisé, la connexion au C2 coupée et les fichiers déchiffrés. Il faudra quand même prévenir la CNIL pour l'exfiltration de <code>clients_2026.zip</code>…</p>
+  ${S.free?'':`<p class="big" style="color:var(--ok);margin:.2em 0">${fmt(t)}</p><p class="small">temps restant</p>`}
+  <p><b>${esc(rank(t))}</b> · ${nh} indice(s) · ${Math.round(S.pen/60)} min de pénalités</p>
+  <div class="row"><button class="pri" id="again">Rejouer</button><button id="close">Revoir les salles</button></div>`);
+  $('again').onclick=reset;$('close').onclick=hide;
+}
+function lose(){
+  S.lost=true;save();
+  overlay(`<h2 style="color:var(--red)">00:00 — NOCTURNE a frappé.</h2><p class="story">Tout le SI d'Orbis Logistique est chiffré. Les attaquants réclament 40 BTC.</p>
+  <div class="row"><button class="pri" id="again">Recommencer</button><button id="free">Continuer sans chrono</button></div>`);
+  $('again').onclick=reset;$('free').onclick=()=>{S.free=true;save();hide()};
+}
+function reset(){S=fresh();try{localStorage.removeItem(KEY)}catch(e){};hide();render();intro()}
+
+$('tabs').onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!b.disabled){S.room=+b.dataset.i;save();render()}};
+
+/* ---------- CyberKit ---------- */
+function vig(t,k){k=k.toUpperCase().replace(/[^A-Z]/g,'');if(!k)return 'Clé manquante';let j=0;
+  return t.replace(/[a-zA-Z]/g,c=>{const up=c<='Z',b=up?65:97,s=k.charCodeAt(j++%k.length)-65;return String.fromCharCode((c.charCodeAt(0)-b-s+26)%26+b)})}
+function rot(t,n){n=((parseInt(n,10)||13)%26+26)%26;return t.replace(/[a-zA-Z]/g,c=>{const b=c<='Z'?65:97;return String.fromCharCode((c.charCodeAt(0)-b+n)%26+b)})}
+function kit(){
+  const op=$('kop').value,t=$('kin').value,k=$('kkey').value;let o;
+  try{switch(op){
+    case 'b64d':o=new TextDecoder().decode(Uint8Array.from(atob(t.trim()),c=>c.charCodeAt(0)));break;
+    case 'b64e':o=btoa(String.fromCharCode(...enc.encode(t)));break;
+    case 'hexd':{const h=t.replace(/[^0-9a-f]/gi,'');if(h.length%2)throw 0;o=new TextDecoder().decode(Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16)));break}
+    case 'hexe':o=hex(enc.encode(t));break;
+    case 'rot':o=rot(t,k);break;
+    case 'vig':o=vig(t,k);break;
+    case 'rev':o=[...t].reverse().join('');break;
+    case 'url':o=decodeURIComponent(t);break;
+  }}catch(e){o='Erreur : entrée invalide pour cette opération.'}
+  $('kout').textContent=o;
+}
+$('kop').onchange=()=>{const op=$('kop').value;$('kparam').classList.toggle('hidden',!(op==='rot'||op==='vig'));$('kkeyl').textContent=op==='rot'?'Décalage (ex : 13)':'Clé';};
+$('krun').onclick=kit;
+$('kcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('kout').textContent);$('kcopy').textContent='Copié';setTimeout(()=>$('kcopy').textContent='Copier',1200)}catch(e){}};
+
+/* ---------- Boucle ---------- */
+function tick(){
+  const el=$('timer');
+  if(S.free){el.textContent='∞';el.classList.add('calm');return}
+  const t=left();el.textContent=fmt(t);el.classList.toggle('calm',t>600||!!S.won);
+  if(S.start&&!S.won&&!S.lost&&t<=0)lose();
+}
+setInterval(tick,500);
+render();tick();
+if(!S.start)intro();else if(S.won)win();else if(S.lost&&!S.free)lose();else hide();
+}
+</script>
+</body>
+</html>
